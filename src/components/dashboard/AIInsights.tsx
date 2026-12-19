@@ -1,190 +1,145 @@
 "use client";
 
 import { useState } from "react";
+import { Compass, GraduationCap, Sparkles, Target } from "lucide-react";
 
-interface Insights {
-    developmentFocus: string;
-    strongestSkill: string;
-    nextLearningArea: string;
-    summary: string;
-    recommendations: string[];
+export interface Insight {
+  id: string;
+  developmentFocus: string;
+  strongestSkill: string;
+  nextLearningArea: string;
+  summary: string;
+  recommendations: unknown;
+  createdAt: string;
 }
 
-interface Skills {
-    languages: string[];
-    technologies: string[];
-    tools: string[];
+function recs(value: unknown): string[] {
+  return Array.isArray(value) ? value.map(String) : [];
 }
 
-export default function AIInsights() {
-    const [insights, setInsights] = useState<Insights | null>(null);
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState("");
+export default function AIInsights({ initial }: { initial: Insight[] }) {
+  const [history, setHistory] = useState<Insight[]>(initial);
+  const [selected, setSelected] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
-    async function generateInsights() {
-        setLoading(true);
-        setError("");
+  const insight = history[selected];
 
-        try {
-            const [
-                skillsResponse,
-                languagesResponse,
-                timelineResponse,
-                reposResponse,
-            ] = await Promise.all([
-                fetch("/api/github/skills"),
-                fetch("/api/github/languages"),
-                fetch("/api/github/timeline"),
-                fetch("/api/github/repos"),
-            ]);
-
-            if (
-                !skillsResponse.ok ||
-                !languagesResponse.ok ||
-                !timelineResponse.ok ||
-                !reposResponse.ok
-            ) {
-                throw new Error("Failed to fetch GitHub data");
-            }
-
-            const skillsData = await skillsResponse.json();
-            const languagesData = await languagesResponse.json();
-            const timelineData = await timelineResponse.json();
-            const reposData = await reposResponse.json();
-
-            const response = await fetch("/api/github/insights", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                },
-                body: JSON.stringify({
-                    skills: skillsData.skills as Skills,
-                    languages: languagesData.languageUsage,
-                    timeline: timelineData.timeline,
-                    repositories: reposData.repositories,
-                }),
-            });
-
-            if (!response.ok) {
-                const errorData = await response.json();
-
-                throw new Error(
-                    errorData.details ||
-                    errorData.error ||
-                    "Failed to generate insights"
-                );
-            }
-
-            const data = await response.json();
-
-            setInsights(data.insights);
-        } catch (error) {
-            console.error("AI insights error:", error);
-
-            setError(
-                error instanceof Error
-                    ? error.message
-                    : "Something went wrong"
-            );
-        } finally {
-            setLoading(false);
-        }
+  async function generate() {
+    setLoading(true);
+    setError("");
+    try {
+      const response = await fetch("/api/github/insights", { method: "POST" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Failed to generate insights");
+      setHistory((h) => [data.insights, ...h]);
+      setSelected(0);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Something went wrong");
+    } finally {
+      setLoading(false);
     }
+  }
 
-    return (
-        <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-6">
-            <div className="flex items-start justify-between gap-4">
-                <div>
-                    <h2 className="text-lg font-semibold text-white">
-                        AI Developer Insights
-                    </h2>
-
-                    <p className="mt-1 text-sm text-zinc-500">
-                        Get AI-powered insights about your development journey
-                    </p>
-                </div>
-
-                <button
-                    onClick={generateInsights}
-                    disabled={loading}
-                    className="rounded-lg bg-white px-4 py-2 text-sm font-medium text-black transition hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                    {loading ? "Analyzing..." : "Generate Insights"}
-                </button>
-            </div>
-
-            {error && (
-                <div className="mt-4 rounded-xl border border-red-900 bg-red-950/30 p-4">
-                    <p className="text-sm text-red-400">
-                        {error}
-                    </p>
-                </div>
-            )}
-
-            {insights && (
-                <>
-                    <div className="mt-6 grid gap-4 md:grid-cols-3">
-                        <div className="rounded-xl bg-zinc-900 p-4">
-                            <p className="text-sm text-zinc-500">
-                                Development Focus
-                            </p>
-
-                            <p className="mt-2 text-base font-medium text-white">
-                                {insights.developmentFocus}
-                            </p>
-                        </div>
-
-                        <div className="rounded-xl bg-zinc-900 p-4">
-                            <p className="text-sm text-zinc-500">
-                                Strongest Skill
-                            </p>
-
-                            <p className="mt-2 text-base font-medium text-white">
-                                {insights.strongestSkill}
-                            </p>
-                        </div>
-
-                        <div className="rounded-xl bg-zinc-900 p-4">
-                            <p className="text-sm text-zinc-500">
-                                Next Learning Area
-                            </p>
-
-                            <p className="mt-2 text-base font-medium text-white">
-                                {insights.nextLearningArea}
-                            </p>
-                        </div>
-                    </div>
-
-                    <div className="mt-4 rounded-xl bg-zinc-900 p-4">
-                        <p className="text-sm font-medium text-white">
-                            Developer Growth Summary
-                        </p>
-
-                        <p className="mt-2 text-sm leading-6 text-zinc-400">
-                            {insights.summary}
-                        </p>
-                    </div>
-
-                    <div className="mt-4 rounded-xl bg-zinc-900 p-4">
-                        <p className="text-sm font-medium text-white">
-                            Recommendations
-                        </p>
-
-                        <div className="mt-3 space-y-2">
-                            {insights.recommendations.map(
-                                (recommendation, index) => (
-                                    <div
-                                        key={index}
-                                        className="rounded-lg border border-zinc-800 px-3 py-2 text-sm text-zinc-300"
-                                    >
-                                        {recommendation}
-                                    </div>
-                                )
-                            )}
-                        </div>
-                    </div>
-                </>
-            )}
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col gap-4 rounded-2xl border border-white/[0.07] bg-gradient-to-br from-[#338ced]/15 via-[#191919] to-[#9887ef]/10 p-6 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <p className="flex items-center gap-2 text-sm font-medium text-white">
+            <Sparkles size={16} className="text-[#9887ef]" /> AI career analysis
+          </p>
+          <p className="mt-1 max-w-lg text-sm text-zinc-400">
+            Uses your synced repositories, languages, detected skills and commit history to describe where you are and what to learn next.
+          </p>
         </div>
-    );
+        <button
+          onClick={generate}
+          disabled={loading}
+          className="shrink-0 rounded-lg bg-white px-4 py-2 text-sm font-medium text-black hover:bg-zinc-200 disabled:opacity-60"
+        >
+          {loading ? "Analyzing…" : history.length ? "Generate new analysis" : "Generate insights"}
+        </button>
+      </div>
+
+      {error && (
+        <div className="rounded-xl border border-[#dc3c3d]/40 bg-[#dc3c3d]/10 p-4 text-sm text-[#eb6263]">{error}</div>
+      )}
+
+      {loading && !insight && (
+        <div className="grid gap-4 md:grid-cols-3">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="h-28 animate-pulse rounded-2xl bg-white/[0.04]" />
+          ))}
+        </div>
+      )}
+
+      {!insight && !loading && (
+        <p className="text-center text-sm text-zinc-500">No analysis yet. Generate one to get started.</p>
+      )}
+
+      {insight && (
+        <>
+          <div className="grid gap-4 md:grid-cols-3">
+            {[
+              { label: "Development focus", value: insight.developmentFocus, icon: Compass, color: "#338ced" },
+              { label: "Strongest skill", value: insight.strongestSkill, icon: Target, color: "#00a888" },
+              { label: "Next learning area", value: insight.nextLearningArea, icon: GraduationCap, color: "#9887ef" },
+            ].map(({ label, value, icon: Icon, color }) => (
+              <div key={label} className="rounded-2xl border border-white/[0.07] bg-[#191919] p-5">
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg" style={{ background: `${color}22` }}>
+                  <Icon size={16} style={{ color }} />
+                </div>
+                <p className="mt-3 text-xs text-zinc-500">{label}</p>
+                <p className="mt-1 text-sm font-medium leading-6 text-white">{value}</p>
+              </div>
+            ))}
+          </div>
+
+          <div className="grid gap-6 lg:grid-cols-5">
+            <section className="rounded-2xl border border-white/[0.07] bg-[#191919] p-5 lg:col-span-3">
+              <h2 className="text-sm font-semibold text-white">Your growth summary</h2>
+              <p className="mt-3 text-sm leading-7 text-zinc-300">{insight.summary}</p>
+            </section>
+            <section className="rounded-2xl border border-white/[0.07] bg-[#191919] p-5 lg:col-span-2">
+              <h2 className="text-sm font-semibold text-white">Recommendations</h2>
+              <ol className="mt-3 space-y-3">
+                {recs(insight.recommendations).map((r, i) => (
+                  <li key={i} className="flex gap-3 text-sm text-zinc-300">
+                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/10 text-xs text-white">
+                      {i + 1}
+                    </span>
+                    <span className="leading-6">{r}</span>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          </div>
+        </>
+      )}
+
+      {history.length > 1 && (
+        <section className="rounded-2xl border border-white/[0.07] bg-[#191919] p-5">
+          <h2 className="text-sm font-semibold text-white">Previous analyses</h2>
+          <p className="mt-0.5 text-xs text-zinc-500">See how the picture of you changed over time</p>
+          <ul className="mt-3 divide-y divide-white/[0.05]">
+            {history.map((h, i) => (
+              <li key={h.id}>
+                <button
+                  onClick={() => setSelected(i)}
+                  className={`flex w-full items-center justify-between gap-4 py-2.5 text-left text-sm ${
+                    i === selected ? "text-white" : "text-zinc-400 hover:text-white"
+                  }`}
+                >
+                  <span className="truncate">{h.developmentFocus}</span>
+                  <span className="shrink-0 text-xs text-zinc-500">
+                    {new Date(h.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
 }

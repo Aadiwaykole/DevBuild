@@ -44,6 +44,7 @@ export const authOptions: NextAuthOptions = {
         });
 
         token.accessToken = account.access_token;
+        token.githubId = String(githubProfile.id);
       }
 
       return token;
@@ -51,6 +52,7 @@ export const authOptions: NextAuthOptions = {
 
     async session({ session, token }) {
       session.accessToken = token.accessToken;
+      session.githubId = token.githubId;
       return session;
     },
   },
