@@ -7,6 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "worker": "tsx src/worker.ts",
+    "db:migrate": "prisma migrate deploy",
     "postinstall": "prisma skills sync || exit 0"
   },
   "dependencies": {

@@ -1,0 +1,59 @@
+# Render Blueprint for DevBuild
+# Render dashboard -> New -> Blueprint -> pick this repo.
+# You'll be prompted for every value marked `sync: false`.
+
+services:
+  # Next.js website
+  - type: web
+    name: devbuild-web
+    runtime: node
+    plan: free
+    buildCommand: pnpm install --frozen-lockfile && pnpm db:migrate && pnpm build
+    startCommand: pnpm start
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        sync: false
+      - key: GITHUB_ID
+        sync: false
+      - key: GITHUB_SECRET
+        sync: false
+      - key: GITHUB_TOKEN_ENCRYPTION_KEY
+        sync: false
+      - key: GITHUB_WEBHOOK_SECRET
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: NEXTAUTH_SECRET
+        generateValue: true
+      # The site's own public URL (https://<name>.onrender.com)
+      - key: NEXTAUTH_URL
+        fromService:
+          name: devbuild-web
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+
+  # Background sync worker (no free plan on Render for workers)
+  - type: worker
+    name: devbuild-worker
+    runtime: node
+    plan: 0.5c-512mb
+    buildCommand: pnpm install --frozen-lockfile
+    startCommand: pnpm worker
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # Reuse the website's values so you only enter them once
+      - key: DATABASE_URL
+        fromService:
+          name: devbuild-web
+          type: web
+          envVarKey: DATABASE_URL
+      - key: GITHUB_TOKEN_ENCRYPTION_KEY
+        fromService:
+          name: devbuild-web
+          type: web
+          envVarKey: GITHUB_TOKEN_ENCRYPTION_KEY
