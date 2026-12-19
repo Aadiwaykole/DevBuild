@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { LogIn, LogOut, ChevronDown } from "lucide-react";
+import Link from "next/link";
+import { LogIn, LogOut, ChevronDown, LayoutDashboard } from "lucide-react";
 import { signIn, signOut, useSession } from "next-auth/react";
 
 export default function Navbar() {
@@ -57,7 +58,13 @@ export default function Navbar() {
           {status === "loading" ? (
             <div className="h-10 w-24 animate-pulse rounded-full bg-zinc-800" />
           ) : session?.user ? (
-            <>
+            <div className="flex items-center gap-2">
+              <Link
+                href="/dashboard"
+                className="hidden rounded-full bg-white px-4 py-2 text-sm font-semibold text-black transition hover:bg-zinc-200 sm:block"
+              >
+                Dashboard
+              </Link>
               <button
                 onClick={() => setProfileOpen(!profileOpen)}
                 className="flex cursor-pointer items-center gap-2 rounded-full border border-zinc-800 bg-zinc-900 px-2 py-1.5 transition hover:bg-zinc-800"
@@ -106,6 +113,14 @@ export default function Navbar() {
 
                   <div className="my-1 border-t border-zinc-800" />
 
+                  <Link
+                    href="/dashboard"
+                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-sm text-zinc-300 transition hover:bg-zinc-800 hover:text-white"
+                  >
+                    <LayoutDashboard size={16} />
+                    Dashboard
+                  </Link>
+
                   <button
                     onClick={() => signOut()}
                     className="flex w-full cursor-pointer items-center gap-2 rounded-xl px-3 py-2.5 text-sm text-zinc-300 transition hover:bg-zinc-800 hover:text-white"
@@ -115,7 +130,7 @@ export default function Navbar() {
                   </button>
                 </div>
               )}
-            </>
+            </div>
           ) : (
             <button
               onClick={() => signIn("github")}

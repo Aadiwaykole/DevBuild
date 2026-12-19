@@ -1,36 +1,34 @@
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { getCurrentUser } from "@/lib/currentUser";
+import { prisma } from "@/lib/prisma";
+import {
+  aggregateLanguages,
+  computeActivity,
+  detectSkills,
+  getCommits,
+  getDependencies,
+  getRepositories,
+} from "@/lib/dashboardData";
 
-interface Repository {
-  name: string;
-  description?: string | null;
-  language?: string | null;
-  stargazers_count?: number;
-  forks_count?: number;
-  topics?: string[];
+export async function GET() {
+  const current = await getCurrentUser();
+
+  if (!current) {
+    return Response.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const history = await prisma.aIInsight.findMany({
+    where: { userId: current.user.id },
+    orderBy: { createdAt: "desc" },
+    take: 10,
+  });
+
+  return Response.json({ insights: history });
 }
 
-interface InsightsRequest {
-  skills?: {
-    languages?: string[];
-    technologies?: string[];
-    tools?: string[];
-  };
+export async function POST() {
+  const current = await getCurrentUser();
 
-  languages?: Record<string, number>;
-
-  repositories?: Repository[];
-
-  timeline?: {
-    month: string;
-    commits: number;
-  }[];
-}
-
-export async function POST(request: Request) {
-  const session = await getServerSession(authOptions);
-
-  if (!session?.accessToken) {
+  if (!current) {
     return Response.json(
       { error: "Unauthorized" },
       { status: 401 }
@@ -38,18 +36,43 @@ export async function POST(request: Request) {
   }
 
   try {
-    const body: InsightsRequest = await request.json();
+    const userId = current.user.id;
 
-    const repositories = body.repositories || [];
+    // Build the profile from synced database data instead of live GitHub calls.
+    const [repositories, commits, dependencies] = await Promise.all([
+      getRepositories(userId),
+      getCommits(userId),
+      getDependencies(userId),
+    ]);
 
-    const repositorySummary = repositories.map((repo) => ({
+    if (repositories.length === 0) {
+      return Response.json(
+        { error: "No synced data yet. Sync your GitHub data first." },
+        { status: 400 }
+      );
+    }
+
+    const languages = Object.fromEntries(
+      aggregateLanguages(repositories).map((l) => [l.language, `${l.percent.toFixed(1)}%`])
+    );
+
+    const skills = detectSkills(dependencies).map((s) => `${s.name} (${s.category}, ${s.repos} repos)`);
+
+    const timeline = computeActivity(commits.map((c) => c.committedAt)).allMonths.map((m) => ({
+      month: m.key,
+      commits: m.commits,
+    }));
+
+    const repositorySummary = repositories.slice(0, 40).map((repo) => ({
       name: repo.name,
       description: repo.description,
       language: repo.language,
-      stars: repo.stargazers_count,
-      forks: repo.forks_count,
-      topics: repo.topics,
+      stars: repo.stars,
+      forks: repo.forks,
+      commits: repo._count.commits,
     }));
+
+    const body = { skills, languages, timeline };
 
     const prompt = `
 You are analyzing a software developer's GitHub profile.
@@ -180,7 +203,7 @@ if (!response.ok) {
       );
 
       insights = JSON.parse(jsonContent);
-    } catch (error) {
+    } catch {
       console.error("Invalid AI JSON:", content);
 
       return Response.json(
@@ -189,8 +212,21 @@ if (!response.ok) {
       );
     }
 
+    const saved = await prisma.aIInsight.create({
+      data: {
+        userId,
+        developmentFocus: String(insights.developmentFocus ?? ""),
+        strongestSkill: String(insights.strongestSkill ?? ""),
+        nextLearningArea: String(insights.nextLearningArea ?? ""),
+        summary: String(insights.summary ?? ""),
+        recommendations: Array.isArray(insights.recommendations)
+          ? insights.recommendations.map(String)
+          : [],
+      },
+    });
+
     return Response.json({
-      insights,
+      insights: saved,
     });
   } catch (error) {
     console.error("AI insights error:", error);
